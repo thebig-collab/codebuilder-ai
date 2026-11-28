@@ -144,8 +144,8 @@ class MainWindow(QMainWindow):
         try:
             path.mkdir(parents=True, exist_ok=False)
             (path / "index.html").write_text(
-                "<!doctype html>\\n<html><head><meta charset='utf-8'><title>My site</title></head>\\n"
-                "<body><h1>Hello, world!</h1></body></html>\\n", encoding="utf-8")
+                "<!doctype html>\n<html><head><meta charset='utf-8'><title>My site</title></head>\n"
+                "<body><h1>Hello, world!</h1></body></html>\n", encoding="utf-8")
             self.set_project(path)
         except Exception as exc:
             QMessageBox.critical(self, "Project error", str(exc))
@@ -224,7 +224,7 @@ class MainWindow(QMainWindow):
         self.chat_log.append("<b>You:</b> " + prompt)
         context = prompt
         if self.project and self.current_file:
-            context += "\\n\\nCurrent file: " + self.current_file + "\\n\\n" + self.editor.toPlainText()[:10000]
+            context += "\n\nCurrent file: " + self.current_file + "\n\n" + self.editor.toPlainText()[:10000]
         self.messages.append({"role": "user", "content": context})
         self.send_button.setEnabled(False)
         self.statusBar().showMessage("Waiting for AI…")
@@ -234,7 +234,7 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
     def ai_done(self, answer):
-        safe = answer.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\\n", "<br>")
+        safe = answer.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
         self.chat_log.append("<b>CodeBuilder AI:</b><br>" + safe)
         self.messages.append({"role": "assistant", "content": answer})
         self.send_button.setEnabled(True)
