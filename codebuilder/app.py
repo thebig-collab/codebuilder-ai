@@ -68,8 +68,8 @@ class SettingsDialog(QDialog):
         self.help_label.setStyleSheet("color:#9ca3af;")
         form.addRow(self.help_label)
 
-        self.provider.currentTextChanged.connect(self.provider_changed)
-        self.provider_changed(self.provider.currentText())
+        self.provider.currentTextChanged.connect(lambda value: self.provider_changed(value, reset=True))
+        self.provider_changed(self.provider.currentText(), reset=False)
 
         actions = QHBoxLayout()
         self.test_button = QPushButton("Test connection")
@@ -83,10 +83,11 @@ class SettingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
-    def provider_changed(self, provider):
+    def provider_changed(self, provider, reset=True):
         defaults = PROVIDER_DEFAULTS[provider]
-        self.url.setText(defaults["base_url"])
-        self.model.setText(defaults["model"])
+        if reset:
+            self.url.setText(defaults["base_url"])
+            self.model.setText(defaults["model"])
         if provider == "OpenAI":
             self.help_label.setText(
                 "Requires an OpenAI API key and available API credits. "
