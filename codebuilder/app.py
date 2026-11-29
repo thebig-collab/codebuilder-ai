@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (
 )
 
 from codebuilder.core import (
-    PROVIDER_DEFAULTS, chat_completion, list_project_files, safe_project_path
+    PROVIDER_DEFAULTS, chat_completion, list_project_files, safe_project_path,
+    search_project_files
 )
 
 
@@ -172,15 +173,31 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("CodeBuilder AI")
         self.resize(1180, 780)
         self.setStyleSheet("""
-            QMainWindow,QWidget { background:#111827; color:#e5e7eb; }
-            QLineEdit,QTextEdit,QListWidget,QTextBrowser,QComboBox {
-                background:#0b1220; border:1px solid #334155;
-                border-radius:6px; padding:7px; color:#e5e7eb;
+            QMainWindow, QWidget { background:#0b1020; color:#e7ecf5; font-family:"Segoe UI"; font-size:10pt; }
+            QMenuBar { background:#111a2e; color:#e7ecf5; padding:5px; }
+            QMenuBar::item:selected, QMenu::item:selected { background:#263858; }
+            QMenu { background:#111a2e; color:#e7ecf5; border:1px solid #334765; }
+            QStatusBar { background:#101a2d; color:#9fb0ca; border-top:1px solid #24334d; }
+            QLineEdit, QTextEdit, QListWidget, QTextBrowser, QComboBox {
+                background:#101a2d; border:1px solid #293b59; border-radius:9px;
+                padding:9px; color:#e7ecf5; selection-background-color:#3869b5;
             }
-            QPushButton { background:#2563eb; border:0; border-radius:6px;
-                padding:8px 14px; color:white; }
-            QPushButton:hover { background:#1d4ed8; }
-            QTabWidget::pane { border:1px solid #334155; }
+            QLineEdit:focus, QTextEdit:focus, QListWidget:focus { border:1px solid #5b91e8; }
+            QListWidget::item { padding:7px 8px; border-radius:6px; }
+            QListWidget::item:selected { background:#233c63; color:white; }
+            QPushButton { background:#315fba; border:1px solid #4778d0; border-radius:8px;
+                padding:9px 14px; color:white; font-weight:600; }
+            QPushButton:hover { background:#3d72d5; }
+            QPushButton:disabled { background:#26344c; color:#8492a8; border-color:#26344c; }
+            QTabWidget::pane { border:1px solid #293b59; border-radius:8px; top:-1px; }
+            QTabBar::tab { background:#111a2d; color:#aab8ce; padding:10px 18px;
+                margin-right:4px; border-top-left-radius:7px; border-top-right-radius:7px; }
+            QTabBar::tab:selected { background:#203454; color:white; }
+            QSplitter::handle { background:#263650; width:3px; }
+            QScrollBar:vertical { background:#0b1020; width:12px; margin:2px; }
+            QScrollBar::handle:vertical { background:#344a6b; min-height:24px; border-radius:5px; }
+            QLabel#brandTitle { color:#8db7ff; letter-spacing:2px; }
+            QLabel#mutedLabel { color:#93a4bf; }
         """)
         self._make_menu()
         root = QWidget()
@@ -188,7 +205,9 @@ class MainWindow(QMainWindow):
         header = QHBoxLayout()
         title = QLabel("CODEBUILDER AI")
         title.setFont(QFont("Segoe UI", 18, QFont.Bold))
+        title.setObjectName("brandTitle")
         self.project_label = QLabel("No project open")
+        self.project_label.setObjectName("mutedLabel")
         header.addWidget(title)
         header.addStretch()
         header.addWidget(self.project_label)
@@ -197,10 +216,36 @@ class MainWindow(QMainWindow):
         split = QSplitter()
         self.files = QListWidget()
         self.files.itemClicked.connect(self.open_file)
+        self.file_search = QLineEdit()
+        self.file_search.setPlaceholderText("Filter project files…")
+        self.file_search.textChanged.connect(self.filter_files)
+        sidebar = QWidget()
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(8, 8, 8, 8)
+        sidebar_title = QLabel("PROJECT FILES")
+        sidebar_title.setObjectName("mutedLabel")
+        sidebar_layout.addWidget(sidebar_title)
+        sidebar_layout.addWidget(self.file_search)
+        sidebar_layout.addWidget(self.files, 1)
         self.tabs = QTabWidget()
 
         editor_page = QWidget()
         editor_layout = QVBoxLayout(editor_page)
+        toolbar = QHBoxLayout()
+        new_file_button = QPushButton("＋ New file")
+        new_file_button.clicked.connect(self.create_file)
+        new_folder_button = QPushButton("＋ New folder")
+        new_folder_button.clicked.connect(self.create_folder)
+        project_search_button = QPushButton("⌕ Search project")
+        project_search_button.clicked.connect(self.search_in_project)
+        find_button = QPushButton("Find in file")
+        find_button.clicked.connect(self.find_in_file)
+        toolbar.addWidget(new_file_button)
+        toolbar.addWidget(new_folder_button)
+        toolbar.addWidget(project_search_button)
+        toolbar.addWidget(find_button)
+        toolbar.addStretch()
+        editor_layout.addLayout(toolbar)
         self.editor = QTextEdit()
         self.editor.setFont(QFont("Consolas", 11))
         editor_layout.addWidget(self.editor)
@@ -215,7 +260,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(editor_page, "Editor")
         self.preview = QTextBrowser()
         self.tabs.addTab(self.preview, "HTML Preview")
-        split.addWidget(self.files)
+        split.addWidget(sidebar)
         split.addWidget(self.tabs)
         split.setSizes([230, 900])
         layout.addWidget(split, 1)
@@ -235,6 +280,20 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.chat_log)
         self.setCentralWidget(root)
         self.statusBar().showMessage("Ready — create or open a project")
+        self._add_shortcuts()
+
+    def _add_shortcuts(self):
+        shortcuts = [
+            ("Save", "Ctrl+S", self.save_file),
+            ("New project", "Ctrl+N", self.new_project),
+            ("Open project", "Ctrl+O", self.open_project),
+            ("Find", "Ctrl+F", self.find_in_file),
+        ]
+        for label, sequence, callback in shortcuts:
+            action = QAction(label, self)
+            action.setShortcut(sequence)
+            action.triggered.connect(callback)
+            self.addAction(action)
 
     def _make_menu(self):
         file_menu = self.menuBar().addMenu("File")
@@ -284,6 +343,56 @@ class MainWindow(QMainWindow):
         self.files.clear()
         if self.project:
             self.files.addItems(list_project_files(self.project))
+            self.filter_files(self.file_search.text())
+
+    def filter_files(self, query):
+        needle = (query or "").casefold().strip()
+        for index in range(self.files.count()):
+            item = self.files.item(index)
+            item.setHidden(bool(needle) and needle not in item.text().casefold())
+
+    def create_folder(self):
+        if not self.project:
+            QMessageBox.information(self, "No project", "Create or open a project first.")
+            return
+        name, ok = QInputDialog.getText(self, "Create folder", "Folder path (e.g. assets/images):")
+        if not ok or not name.strip():
+            return
+        try:
+            path = safe_project_path(self.project, name.strip())
+            path.mkdir(parents=True, exist_ok=False)
+            self.refresh_files()
+            self.statusBar().showMessage("Folder created")
+        except Exception as exc:
+            QMessageBox.critical(self, "Create folder error", str(exc))
+
+    def search_in_project(self):
+        if not self.project:
+            QMessageBox.information(self, "No project", "Create or open a project first.")
+            return
+        query, ok = QInputDialog.getText(self, "Search project", "Find text in project files:")
+        if not ok or not query.strip():
+            return
+        results = search_project_files(self.project, query.strip(), max_results=100)
+        if not results:
+            QMessageBox.information(self, "Search project", "No matches found.")
+            return
+        lines = [f"{path}:{number}  {line}" for path, number, line in results]
+        suffix = "\n\nShowing the first 100 matches." if len(results) == 100 else ""
+        QMessageBox.information(self, f"Search results ({len(results)})",
+                                "\n".join(lines) + suffix)
+        self.statusBar().showMessage(f"Found {len(results)} matching lines")
+
+    def find_in_file(self):
+        query, ok = QInputDialog.getText(self, "Find in file", "Find:")
+        if not ok or not query:
+            return
+        if not self.editor.find(query):
+            cursor = self.editor.textCursor()
+            cursor.movePosition(cursor.Start)
+            self.editor.setTextCursor(cursor)
+            if not self.editor.find(query):
+                QMessageBox.information(self, "Find in file", "Text not found.")
 
     def open_file(self, item):
         if not self.project:
@@ -346,7 +455,12 @@ class MainWindow(QMainWindow):
         context = prompt
         if self.project and self.current_file:
             context += "\n\nCurrent file: " + self.current_file + "\n\n" + self.editor.toPlainText()[:10000]
+        selected_text = self.editor.textCursor().selectedText()
+        if selected_text:
+            context += "\n\nSelected code:\n" + selected_text[:5000]
         self.messages.append({"role": "user", "content": context})
+        if len(self.messages) > 26:
+            self.messages = [self.messages[0]] + self.messages[-24:]
         self.send_button.setEnabled(False)
         self.statusBar().showMessage("Waiting for AI…")
         self.worker = AIWorker(self.settings, self.messages.copy())
