@@ -31,8 +31,8 @@ class CoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "src").mkdir()
-            (root / "src" / "main.py").write_text("print('Hello World')\\n", encoding="utf-8")
-            (root / "notes.txt").write_text("nothing here\\nHELLO again\\n", encoding="utf-8")
+            (root / "src" / "main.py").write_text("print('Hello World')\n", encoding="utf-8")
+            (root / "notes.txt").write_text("nothing here\nHELLO again\n", encoding="utf-8")
             (root / ".git").mkdir()
             (root / ".git" / "secret.txt").write_text("hello", encoding="utf-8")
             results = search_project_files(root, "hello")
@@ -42,7 +42,7 @@ class CoreTests(unittest.TestCase):
     def test_search_project_files_handles_empty_query_and_limit(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / "a.txt").write_text("match\\nmatch\\n", encoding="utf-8")
+            (root / "a.txt").write_text("match\nmatch\n", encoding="utf-8")
             self.assertEqual(search_project_files(root, ""), [])
             self.assertEqual(len(search_project_files(root, "match", max_results=1)), 1)
 
