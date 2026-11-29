@@ -59,7 +59,7 @@ def search_project_files(root: str | Path, query: str, max_results: int = 100) -
         return []
     ignored = {".git", ".venv", "__pycache__", "node_modules", "dist", "build"}
     results: list[tuple[str, int, str]] = []
-    for file_path in base.rglob("*"):
+    for file_path in sorted(base.rglob("*")):
         if not file_path.is_file():
             continue
         try:
