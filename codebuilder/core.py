@@ -47,6 +47,39 @@ def list_project_files(root: str | Path) -> list[str]:
                   if p.is_file() and not any(part in ignored for part in p.relative_to(base).parts))
 
 
+def search_project_files(root: str | Path, query: str, max_results: int = 100) -> list[tuple[str, int, str]]:
+    """Search text files inside a project without following paths outside its root."""
+    needle = (query or "").strip().casefold()
+    if not needle:
+        return []
+    if max_results < 1:
+        return []
+    base = Path(root).expanduser().resolve()
+    if not base.is_dir():
+        return []
+    ignored = {".git", ".venv", "__pycache__", "node_modules", "dist", "build"}
+    results: list[tuple[str, int, str]] = []
+    for file_path in base.rglob("*"):
+        if not file_path.is_file():
+            continue
+        try:
+            relative = file_path.relative_to(base)
+            if any(part in ignored for part in relative.parts):
+                continue
+            safe_path = safe_project_path(base, relative.as_posix())
+            if safe_path.is_symlink() or safe_path.stat().st_size > 1_000_000:
+                continue
+            content = safe_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError):
+            continue
+        for line_number, line in enumerate(content.splitlines(), 1):
+            if needle in line.casefold():
+                results.append((relative.as_posix(), line_number, line.strip()[:300]))
+                if len(results) >= max_results:
+                    return results
+    return results
+
+
 def _read_json_response(request: urllib.request.Request, timeout: int) -> dict:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
